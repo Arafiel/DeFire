@@ -18,6 +18,7 @@ Do **not** propose switching or rewriting any of the following—they were expli
 | **Data Ingestion** | Pluggable `DataConnector` interface supporting: (1) Manual entry / JSON, (2) File exports (Monarch CSV, brokerage CSV/OFX), (3) Monarch Money MCP bridge, (4) Plaid (free/dev tier). | [ADR-0005](decisions/0005-multi-source-data-ingestion-strategy.md) |
 | **AI Querying** | Local MCP server (`packages/mcp-server`) exposing read-only DB queries + ephemeral deterministic engine tools to both Claude Pro and Gemini Pro. | [ADR-0001](decisions/0001-dual-ai-collaboration-and-adr-governance.md), [ADR-0006](decisions/0006-fire-domain-modeling-pillars.md) |
 | **Dual-AI Governance** | `AGENTS.md` is canonical; `CLAUDE.md` and `GEMINI.md` are thin pointers. Every major decision requires an ADR in `docs/decisions/` and every session updates `docs/SESSION_LOG.md` & `docs/CURRENT_STATE.md`. | [ADR-0001](decisions/0001-dual-ai-collaboration-and-adr-governance.md) |
+| **2026 Tax / ACA / Snowbird Baseline** | Enacted 2025–2026 law (OBBBA P.L. 119-21, expired enhanced ACA subsidies / 400% cliff return, uncapped APTC clawback, Notice 2026-5 Bronze+HSA eligibility, 1-yr HHS FPL lag, RMD age 75, WA 2028 tax, FL Amendment 3, CA/NJ HSA non-conformity) + Risk-Based Guardrails + Snowbird domicile/day-count modeling are stored permanently in `docs/research/` & `docs/DESIGN_PROPOSAL.md`. **Do NOT redo this research.** | [ADR-0007](decisions/0007-2026-tax-aca-snowbird-research-baseline.md) |
 
 ---
 
@@ -26,40 +27,34 @@ Do **not** propose switching or rewriting any of the following—they were expli
 Any new agent MUST respect these domain guardrails:
 
 1. **Two-spouse household, early-40s US FIRE:** Never model a single individual or assume standard age-65 retirement. Both spouses have independent ages, retirement dates, Social Security benefits, Medicare-at-65 transitions, and death ages.
-2. **Pre-Medicare ACA Bridge is First-Class:** Retiring in early 40s means 20–25 years on US ACA Marketplace plans. Never use a flat "healthcare = $500/mo" placeholder in scenario math; always model age-curve scaling, MAGI-driven subsidies, and configurable post-2025 subsidy cliff vs. 8.5% cap regimes.
-3. **Multi-State Living:** Never hardcode a single state. Residency is a year-by-year timeline with state tax rules, cost-of-living multipliers, and ACA rating-area cost factors.
-4. **Mortgage Affects MAGI & ACA:** Never analyze mortgage payoff purely as interest-rate vs. market-return arbitrage. Paying a mortgage in early retirement forces higher withdrawals → higher MAGI → potential ACA subsidy loss.
-5. **End-of-Life Asymmetry:** Never assume both spouses die in the same year. Model the transition from MFJ → Single filing ("widow's tax penalty"), Social Security survivor step-down, and late-life Long-Term Care (LTC) shocks.
-6. **Two Lifecycle Modes:** DeFire serves both **Pre-FIRE Planning (Today → Retirement)** AND **Post-FIRE Management (Retirement → End of Life)**. Keep the data model compatible with actual-vs-plan tracking and annual MAGI/withdrawal execution.
-7. **Seed Data is Synthetic:** Any household numbers in `packages/db/src/seed.ts` are **anonymized placeholders**. Never treat seed numbers as the user's real finances, and never commit real personal financial data to Git.
+2. **Pre-Medicare ACA Bridge is First-Class (2026 Law):** Retiring in early 40s means 20–25 years on US ACA Marketplace plans. Enhanced subsidies **expired Dec 31, 2025**: the **400% FPL cliff (`$84,600` in 2026 / `$86,560` in 2027, 1-yr FPL lag)** AND **uncapped excess APTC repayment** are current law, while **all ACA Bronze/Catastrophic plans are HSA-eligible** starting Jan 1, 2026 (Notice 2026-5). Never assume an 8.5% cap by default!
+3. **Multi-State & Snowbird Living:** Never assume single-state residency or that `<183` days makes you safe everywhere (CA uses subjective *Bragg* closest-connection; NY/MA/NJ/OR audit PPA + 184/201 partial days; only 14% of on-exchange ACA plans are PPOs; Medicare Advantage forces disenrollment after >6 consecutive months away).
+4. **Mortgage Affects MAGI & ACA:** Never analyze mortgage payoff purely as interest-rate vs. market-return arbitrage. Paying a mortgage in early retirement forces higher withdrawals → higher MAGI → 22%–31%+ effective tax+PTC drag or an infinite cliff breach.
+5. **End-of-Life Asymmetry:** Never assume both spouses die in the same year. Model the transition from MFJ → Single filing ("widow's tax penalty"), Social Security survivor step-down, RMD age **75** (1960+ birth years), age-63+ IRMAA lookback, and late-life Long-Term Care (LTC) shocks.
+6. **Two Lifecycle Modes:** DeFire serves both **Pre-FIRE Planning (`Plan`)** AND **Post-FIRE Management (`Operate / This Year`)** with Dual-Lens (`At-a-Glance` vs. `Workbench`) UX.
+7. **Seed Data is Synthetic & Never Overwrite Cost Basis:** Numbers in `packages/db/src/seed.ts` are **anonymized placeholders**. Never commit real personal financial data to Git, and never let live aggregators overwrite known `costBasisCents` with `null`/`0`.
 
-See [`docs/ASSUMPTIONS.md`](ASSUMPTIONS.md) for the full register of confirmed requirements vs. modeling placeholders.
+See [`docs/ASSUMPTIONS.md`](ASSUMPTIONS.md) and [`docs/research/README.md`](research/README.md) for the full reusable knowledge base.
 
 ---
 
 ## 3. What Is Built & Verified Right Now
 
-- **Phase 0 (Foundation & Scaffold):** Complete.
-  - `@defire/domain`: Zod schemas & TypeScript types for `Cents`, `Household`, `Account`, `Mortgage`, `ResidencyPeriod`, `StateTaxProfile`, `HealthcarePlan`, `Scenario`, `ProjectionResult`, and `DataConnector`.
-  - `@defire/engine`: Pure deterministic calculators for mortgage amortization/payoff comparison, early-40s ACA & Medicare/IRMAA estimation, multi-state & federal tax estimation, year-by-year accumulation→retirement→end-of-life projection, and multi-scenario comparison, backed by Vitest unit tests.
-  - `@defire/db`: Drizzle ORM + SQLite (`@libsql/client` local file `file:./data/defire.db`) schema, repository functions, and synthetic early-40s couple seed script.
-  - `@defire/ingestion`: `DataConnector` registry, Manual JSON importer, CSV account importer (with Monarch-friendly column mapping), and typed adapter contracts/stubs for Monarch Money MCP and Plaid.
-  - `@defire/mcp-server`: Runnable stdio MCP server exposing 6 deterministic tools (`get_financial_snapshot`, `list_scenarios`, `run_projection`, `compare_scenarios`, `analyze_mortgage_payoff`, `estimate_aca_healthcare`).
-  - `apps/web`: Next.js App Router dashboard displaying seeded household snapshot, multi-scenario comparison, mortgage payoff analysis, and early-40s ACA healthcare bridge preview via live `@defire/db` + `@defire/engine`.
-  - Infrastructure: Multi-stage `Dockerfile` (Mac Mini & Google Cloud Run ready) and `docker-compose.yml`.
+- **Phase 0 (Foundation & Scaffold):** Complete & pushed to `origin/main` (`Arafiel/DeFire`).
+  - `@defire/domain`, `@defire/engine` (7 Vitest tests), `@defire/db` (Drizzle + local SQLite `./data/defire.db` + synthetic early-40s couple & 4 scenarios), `@defire/ingestion` (2 Vitest tests), `@defire/mcp-server` (6 stdio MCP tools verified), `apps/web` (Next.js 15 standalone starter dashboard), and portable `Dockerfile` + `docker-compose.yml`.
+- **Deep Research & Design Proposal:** Complete (`docs/research/` + `docs/DESIGN_PROPOSAL.md` + `ADR-0007`):
+  - Permanent CPA/Tax Playbook (`CPA_TAX_PLAYBOOK_EARLY_40S_FIRE.md`), Snowbird/Multi-State Playbook (`SNOWBIRD_MULTISTATE_FIRE.md`), Early-40s FIRE Planning Reference (`EARLY_40S_FIRE_PLANNING.md`), UX Benchmarks (`FINANCIAL_APP_UX_BENCHMARKS.md`), and unified [`docs/DESIGN_PROPOSAL.md`](DESIGN_PROPOSAL.md).
 
 ---
 
 ## 4. Next Concrete Tasks (Pick Up Here)
 
-Before starting a new task, confirm priority with the user if they gave a specific request; otherwise proceed in order from Phase 1 in [`docs/ROADMAP.md`](ROADMAP.md):
+Check user sign-off on the open choices at the end of [`docs/DESIGN_PROPOSAL.md`](DESIGN_PROPOSAL.md), then execute Phase 1–2 slices cleanly:
 
-1. **Account, Mortgage & Household Editor UI + API (`apps/web` + `packages/db`)**
-   - Build CRUD API routes and UI forms so the user can enter their real local household data (stored only in gitignored `./data/defire.db`).
-   - Acceptance: User can add/edit/delete accounts (with cost basis & tax bucket), mortgages, and residency timeline entries, and see projections update immediately.
-2. **Monarch Money CSV & MCP Ingestion (`packages/ingestion`)**
-   - Add real Monarch CSV account-balance / net-worth export parsing with fixture tests, and implement the configurable Monarch Money MCP bridge client.
-   - Acceptance: Importing a Monarch CSV fixture updates account snapshots idempotently with validation errors surfaced cleanly.
-3. **Engine Deepening — Phase 2 (`packages/engine`)**
-   - Expand Roth conversion ladder 5-year seasoning queue, full federal LTCG stacking, and complete 50-state tax profile table (log an ADR documenting tax-year source tables).
-   - Acceptance: Unit tests cover MFJ→Single survivor shift, 400% FPL ACA cliff edge cases, and Roth ladder pre-59½ penalty avoidance.
+1. **UI Shell & Core Data CRUD (`apps/web` + `packages/db`)**
+   - Add Tailwind CSS + shadcn/ui + ECharts/Recharts + TanStack Table + persistent Global Context Bar (`Plan/Operate`, `At-a-Glance/Workbench`, `Real/Nominal`, Demo Mask).
+   - Build Kubera-style Account/Mortgage/Household/Residency CRUD + Monarch CSV/MCP Staging Diff Importer with field-level `costBasisCents` protection.
+2. **2026 CPA Tax, ACA & Pre-59½ Engine Upgrade (`packages/domain` + `packages/engine`)**
+   - Implement the 12-step `computeAnnualTaxes` pipeline from `docs/research/CPA_TAX_PLAYBOOK_EARLY_40S_FIRE.md` (2026–2027 OBBBA brackets, 1-yr FPL lag, uncapped APTC, Notice 2026-5 Bronze+HSA deduction, Roth 5-yr FIFO queue, CA/NJ HSA non-conformity, WA CGT/2028 tax, SSA AIME/bend-point/78% stress) + interactive ACA MAGI Cliff & EMR Explorer UI.
+3. **Snowbird Residency, Mortgage Sidecar & Guardrails Studio (`packages/engine` + `apps/web` + `packages/mcp-server`)**
+   - Add `domicileStateCode` + `seasonalStays[]`, 365-day per-spouse tracker, `4 U.S.C. § 114` exit savings, Risk-Based Guardrails, Rolling Historical + Seeded Block-Bootstrap Monte Carlo, and expanded 12-tool MCP server.

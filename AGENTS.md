@@ -109,8 +109,12 @@ pnpm mcp:start            # Launch the DeFire MCP server over stdio
 
 ## 6. Key Reference Files
 
+- Cold-start briefing: [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md)
+- Unified application design proposal: [docs/DESIGN_PROPOSAL.md](docs/DESIGN_PROPOSAL.md)
+- Reusable CPA/tax, FIRE, snowbird & UX research: [docs/research/README.md](docs/research/README.md)
 - Architecture overview: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - FIRE domain specification: [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md)
+- Confirmed requirements & placeholders: [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md)
 - Gemini + Claude collaboration guide: [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md)
 - Decision log index: [docs/decisions/README.md](docs/decisions/README.md)
 - Phased roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
