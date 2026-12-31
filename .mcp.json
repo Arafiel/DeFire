@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "defire": {
+      "command": "node",
+      "args": ["packages/mcp-server/dist/index.js"],
+      "env": {
+        "DEFIRE_DB_PATH": "./data/defire.db"
+      }
+    }
+  }
+}

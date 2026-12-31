@@ -1,0 +1,23 @@
+{
+  "name": "defire-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @defire/web dev",
+    "build": "pnpm --filter @defire/domain build && pnpm --filter @defire/engine build && pnpm --filter @defire/ingestion build && pnpm --filter @defire/db build && pnpm --filter @defire/mcp-server build && pnpm --filter @defire/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:seed": "pnpm --filter @defire/db seed",
+    "mcp:start": "pnpm --filter @defire/mcp-server start"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}

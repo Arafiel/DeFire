@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+.next/
+out/
+*.tsbuildinfo
+
+# Local secrets & personal financial data (NEVER commit!)
+.env
+.env.local
+.env.*.local
+**/data/*.db
+**/data/*.db-journal
+**/data/*.db-wal
+**/data/*.db-shm
+**/data/*.sqlite
+**/data/*.sqlite3
+imports/*.csv
+imports/*.ofx
+imports/*.qfx
+imports/*.json
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+coverage/
