@@ -11,6 +11,7 @@ import type {
 } from "@defire/domain";
 import { estimateAnnualHealthcare, getFplCents } from "./healthcare.js";
 import { simulateMortgageYear } from "./mortgage.js";
+import { computeSeasonalStaysAnnualCost } from "./residency.js";
 import { estimateAnnualTaxes, getStateTaxProfile } from "./taxes.js";
 
 export interface RunProjectionInput {
@@ -164,6 +165,7 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
     household.baseAnnualLivingExpensesRealCents;
 
   const years: ProjectionYear[] = [];
+  const irmaaMagiByYear = new Map<number, Cents>();
   let firstDepletionYear: number | null = null;
   let portfolioAtRetirementRealCents: Cents = 0;
   let lifetimeFederalTaxRealCents = 0;
@@ -202,6 +204,12 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
         ? Math.round(residency.relocationCostRealCents * generalInflationFactor)
         : 0;
     prevStateCode = residency.stateCode;
+
+    // Seasonal snowbird housing + HI <180-day TAT/GET + travel costs
+    const snowbirdCosts =
+      residency.seasonalStays && residency.seasonalStays.length > 0
+        ? computeSeasonalStaysAnnualCost(residency.seasonalStays, generalInflationFactor).totalCents
+        : 0;
 
     // 1. Earned income
     const primaryEarned = primaryWorking
@@ -252,7 +260,7 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
       }
     }
 
-    // 4. Living expenses (spending phases + COL + survivor adjustment + relocation)
+    // 4. Living expenses (spending phases + COL + survivor adjustment + relocation + snowbird stays)
     const activePhase = scenario.spendingPhases.find(
       (p) => primaryAge >= p.startAgePrimary && primaryAge <= p.endAgePrimary,
     );
@@ -273,7 +281,8 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
           generalInflationFactor,
       ) +
       escrowAndCarryingCents +
-      relocationCostCents;
+      relocationCostCents +
+      snowbirdCosts;
 
     // 5. Long-Term Care (LTC) late-life shocks
     let ltcCostCents = 0;
@@ -402,8 +411,10 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
     let plannedHsaDraw = 0;
 
     const householdSize: 1 | 2 = primaryAlive && spouseAlive ? 2 : 1;
-    const fplCents = getFplCents(householdSize, generalInflationFactor);
-    const acaSafeMagiCeiling = Math.round(fplCents * 3.92); // Stay just under 400% FPL cliff
+    const fplCents = getFplCents(householdSize, generalInflationFactor, stateProfile.fplRegion, year);
+    const acaSafeMagiCeiling = Math.round(fplCents * 3.85); // Leave buffer below 400% cliff (uncapped clawback 2026+)
+    const irmaaLookbackMagiCents = irmaaMagiByYear.get(year - 2);
+    const hsaInternalYieldCents = Math.round(buckets.hsa * 0.025);
 
     for (let pass = 0; pass < 3; pass++) {
       const totalCashOutflow =
@@ -505,12 +516,15 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
         lifeEventTaxableOrdinaryCents +
         plannedDeferredDraw;
 
-      finalTaxOut = estimateAnnualTaxes({
+      // Evaluate ACA first on pre-HSA MAGI to compute any Notice 2026-5 Bronze+HSA deduction
+      const preHsaTaxOut = estimateAnnualTaxes({
+        taxYear: year,
         filingStatus,
         stateCode: residency.stateCode,
         ordinaryIncomeCents: ordinaryIncomeForTax,
         longTermCapitalGainsCents: plannedTaxableGain,
         socialSecurityIncomeCents,
+        hsaInternalTaxableYieldCents: hsaInternalYieldCents,
         inflationFactor: generalInflationFactor,
       });
 
@@ -524,15 +538,33 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
         filingStatus,
         stateCode: residency.stateCode,
         acaRatingAreaFactorOverride: residency.acaRatingAreaFactor,
-        magiCents: finalTaxOut.magiCents,
+        magiCents: preHsaTaxOut.magiCents,
+        irmaaLookbackMagiCents,
         generalInflationFactor,
         healthcareInflationFactor,
         plan: scenario.healthcare,
       });
 
+      finalTaxOut =
+        finalHealthcareOut.bronzeHsaDeductionCents > 0
+          ? estimateAnnualTaxes({
+              taxYear: year,
+              filingStatus,
+              stateCode: residency.stateCode,
+              ordinaryIncomeCents: ordinaryIncomeForTax,
+              longTermCapitalGainsCents: plannedTaxableGain,
+              socialSecurityIncomeCents,
+              aboveTheLineHsaDeductionCents: finalHealthcareOut.bronzeHsaDeductionCents,
+              hsaInternalTaxableYieldCents: hsaInternalYieldCents,
+              inflationFactor: generalInflationFactor,
+            })
+          : preHsaTaxOut;
+
       estimatedTaxes = finalTaxOut.totalTaxCents;
       estimatedHealthcare = finalHealthcareOut.totalHealthcareCostCents;
     }
+
+    irmaaMagiByYear.set(year, finalTaxOut.irmaaMagiCents);
 
     // Commit withdrawals (or deposit surplus cash flow into taxable during working/surplus years)
     const totalOutflowCommitted =

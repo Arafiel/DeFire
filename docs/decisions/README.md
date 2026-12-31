@@ -26,3 +26,4 @@ This directory is the permanent decision log for **DeFire**, shared by **Gemini 
 | [0005](0005-multi-source-data-ingestion-strategy.md) | Pluggable Multi-Source Data Ingestion (Monarch MCP, Plaid, Exports, Manual) | Accepted | 2026-12-31 | Gemini Pro (with user) |
 | [0006](0006-fire-domain-modeling-pillars.md) | 7-Pillar US Early-40s FIRE Domain Architecture & MCP Query Layer | Accepted | 2026-12-31 | Gemini Pro (with user) |
 | [0007](0007-2026-tax-aca-snowbird-research-baseline.md) | 2026 Tax/ACA Regulatory Baseline, Snowbird Residency & Risk-Based Guardrails | Accepted | 2026-12-31 | Gemini Pro (with user) |
+| [0008](0008-ui-stack-and-retirement-brain-first.md) | Web UI Stack (Tailwind + Recharts + Lucide) & Retirement-Brain-First Sequencing | Accepted | 2026-12-31 | Gemini Pro (with user) |

@@ -141,13 +141,18 @@ const baseScenario: Scenario = {
   description: "Baseline in California",
   isBaseline: true,
   generalInflationRate: 0.025,
-  residencyTimeline: [{ id: "r1", stateCode: "CA", startYear: 2026, relocationCostRealCents: 0 }],
+  residencyTimeline: [
+    { id: "r1", stateCode: "CA", startYear: 2026, seasonalStays: [], relocationCostRealCents: 0 },
+  ],
   healthcare: {
     acaSubsidyRegime: "statutory_400_fpl_cliff",
-    age21MonthlySilverBenchmarkRealCents: dollarsToCents(430),
+    acaPlanTier: "bronze_hsa",
+    useBronzeHsaDeduction: true,
+    applyStateExchangeSubsidies: true,
+    age21MonthlySilverBenchmarkRealCents: dollarsToCents(490),
     healthcareInflationRate: 0.05,
     acaAnnualOutOfPocketRealCents: dollarsToCents(5_000),
-    medicareAnnualPerPersonRealCents: dollarsToCents(7_200),
+    medicareAnnualPerPersonRealCents: dollarsToCents(7_800),
     employerCoveredAnnualCostRealCents: dollarsToCents(4_800),
   },
   spendingPhases: [],
@@ -164,8 +169,8 @@ describe("FIRE projection engine", () => {
       name: "Move to WA at Retirement",
       isBaseline: false,
       residencyTimeline: [
-        { id: "r1", stateCode: "CA", startYear: 2026, endYear: 2029, relocationCostRealCents: 0 },
-        { id: "r2", stateCode: "WA", startYear: 2030, relocationCostRealCents: dollarsToCents(18_000) },
+        { id: "r1", stateCode: "CA", startYear: 2026, endYear: 2029, seasonalStays: [], relocationCostRealCents: 0 },
+        { id: "r2", stateCode: "WA", startYear: 2030, seasonalStays: [], relocationCostRealCents: dollarsToCents(18_000) },
       ],
     };
 

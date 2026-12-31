@@ -52,3 +52,26 @@ Every agent session must append a concise entry here before wrapping up (see [`A
 - **Recommended Next Steps for Next Agent (Claude Pro or Gemini Pro):**
   1. Confirm user preferences on the 3 open design choices at the bottom of `docs/DESIGN_PROPOSAL.md` (UI component/charting stack, Phase 1 vs. Phase 2 starting slice, target states).
   2. Begin implementing approved Phase 1/2 vertical slice referencing `docs/research/CPA_TAX_PLAYBOOK_EARLY_40S_FIRE.md` directly without redoing baseline tax research.
+
+---
+
+## Session 003 — 2026-12-31 — Gemini Pro (Option B: 2026 CPA Tax/ACA Engine, MA/CA/HI Snowbird Rules & Interactive Tailwind/Recharts Workbench)
+
+- **Goal:** Implement Option B (retirement readiness & post-retirement financial brain first) plus the Tailwind CSS v4 + Recharts + Lucide UI stack, tailored to the user's confirmed Tier-1 corridor (`MA` current → optional `CA` pre-retirement move + `HI` snowbirding).
+- **Decisions Recorded:**
+  - `ADR-0008`: Web UI Stack (Tailwind CSS v4 + Recharts + Lucide) & Retirement-Brain-First Sequencing.
+- **Key Deliverables:**
+  - `@defire/domain`: Added verified `2026` & `2027` federal/ACA/HSA/IRMAA parameter tables (`tax-params.ts`), extended `geography.ts` (`SeasonalStay`, MA 2:1 curve, CA HSA non-conformity, HI FPL/200d residency), and extended `healthcare.ts` (`bronze_hsa`, CSR tiers, `AcaMagiSweepPoint`).
+  - `@defire/engine`: Upgraded `taxes.ts` (2026 OBBBA brackets, LTCG stacking, unindexed NIIT & SS tax torpedo, exact MA/CA/HI/WA rules), upgraded `healthcare.ts` (1-yr FPL lag, Notice 2026-5 Bronze+HSA `$8,750` deduction, MA 2:1 curve & ConnectorCare, Covered CA, CMS 2026/2027 2-yr lookback IRMAA, `sweepAcaMagiCurve`), created `residency.ts` (`evaluateResidencyAndSnowbirdRisk`), and wired all upgrades into `projection.ts`.
+  - `@defire/db`: Updated synthetic `seed.ts` scenarios to reflect MA → CA + HI snowbirding + mortgage payoff trade-offs.
+  - `@defire/mcp-server`: Expanded from 6 → 8 deterministic tools (added `sweep_aca_magi_emr` and `evaluate_residency_risk`).
+  - `apps/web`: Added Tailwind CSS v4 + Recharts + Lucide, `/api/aca-explorer` & `/api/residency-check`, Dual-Lens (`At-a-Glance` / `Workbench`) shell (`RetirementWorkbench.tsx`), interactive `AcaMagiExplorer.tsx`, and interactive `SnowbirdCorridorPanel.tsx`.
+- **Verification:**
+  - `pnpm build` — PASSED (all 5 packages + Next.js standalone production build)
+  - `pnpm typecheck` — PASSED (all 6 projects)
+  - `pnpm test` — PASSED (`16/16` unit tests: 14 in `@defire/engine`, 2 in `@defire/ingestion`)
+  - `pnpm db:seed` — PASSED (re-seeded `./data/defire.db` with MA/CA/HI demo workspace)
+  - MCP stdio smoke test — PASSED (`8/8` tools returned cleanly)
+- **Recommended Next Steps for Next Agent (Claude Pro or Gemini Pro):**
+  1. Add per-spouse **Roth 5-Year Conversion Ladder FIFO Queue**, **SSA 35-Year AIME/Bend-Point + 78% Stress Calculator**, and **Rolling Historical (1929/1966/2000/2022) + Seeded Monte Carlo + Risk-Based Guardrails** to `@defire/engine` + fan chart & Form-1040 audit drawer in `apps/web`.
+  2. Add quick Scenario/Account override inputs & Monarch CSV/MCP Staging Importer (with `costBasisCents` protection) so the user can plug in their real Monarch numbers.

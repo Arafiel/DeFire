@@ -1,4 +1,5 @@
 export * from "./money.js";
+export * from "./tax-params.js";
 export * from "./household.js";
 export * from "./accounts.js";
 export * from "./mortgage.js";

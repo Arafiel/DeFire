@@ -15,12 +15,16 @@
     "@defire/domain": "workspace:*",
     "@defire/engine": "workspace:*",
     "@defire/ingestion": "workspace:*",
+    "lucide-react": "^1.97.0",
     "next": "^15.1.7",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/react": "^19.0.10",
-    "@types/react-dom": "^19.0.4"
+    "@types/react-dom": "^19.0.4",
+    "tailwindcss": "^4.3.5"
   }
 }
