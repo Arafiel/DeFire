@@ -110,6 +110,7 @@ pnpm mcp:start            # Launch the DeFire MCP server over stdio
 ## 6. Key Reference Files
 
 - Cold-start briefing: [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md)
+- External-benchmark math audit report: [docs/MATH_AUDIT_VERIFICATION.md](docs/MATH_AUDIT_VERIFICATION.md)
 - Unified application design proposal: [docs/DESIGN_PROPOSAL.md](docs/DESIGN_PROPOSAL.md)
 - Reusable CPA/tax, FIRE, snowbird & UX research: [docs/research/README.md](docs/research/README.md)
 - Architecture overview: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

@@ -5,17 +5,24 @@ import { getOrSeedWorkspaceData } from "@defire/db";
 import { dollarsToCents, formatCents, type Scenario } from "@defire/domain";
 import {
   analyzeMortgagePayoffStrategies,
+  calculateSepp72t,
   compareScenarios,
+  computeRiskBasedGuardrails,
   estimateAnnualHealthcare,
+  estimateEarlyFireSocialSecurityPia,
   evaluateResidencyAndSnowbirdRisk,
+  optimizeCoupleSocialSecurity,
+  runBlockBootstrapMonteCarlo,
   runFireProjection,
+  runHistoricalStressTest,
+  simulateRothConversionLadder,
   sweepAcaMagiCurve,
 } from "@defire/engine";
 
 export function createDefireMcpServer(): McpServer {
   const server = new McpServer({
     name: "defire",
-    version: "0.2.0",
+    version: "0.3.0",
   });
 
   server.tool(
@@ -552,6 +559,323 @@ export function createDefireMcpServer(): McpServer {
                       ? formatCents(f.estimatedAnnualImpactCents)
                       : undefined,
                 })),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    "run_historical_stress_test",
+    "Runs rolling 1928–2025 US historical sequence-of-returns cohorts (1929 Depression, 1966 Stagflation, 2000 Dot-Com, 2022 Dual Shock) plus seeded 3-year block-bootstrap Monte Carlo (P10/P50/P90) with optional Bond Tent rising equity glidepath.",
+    {
+      portfolioDollars: z.number().positive(),
+      annualSpendingDollars: z.number().positive(),
+      horizonYears: z.number().int().min(10).max(65).default(50),
+      equityWeight: z.number().min(0.2).max(1.0).default(0.8),
+      useBondTent: z.boolean().default(false),
+      bondTentStartEquity: z.number().min(0.3).max(0.8).default(0.6),
+      bondTentRampYears: z.number().int().min(3).max(20).default(10),
+      socialSecurityAnnualDollars: z.number().nonnegative().default(0),
+      socialSecurityStartYearOffset: z.number().int().min(0).max(40).default(25),
+      iterations: z.number().int().min(100).max(2000).default(500),
+      seed: z.number().int().default(20260401),
+    },
+    async (args) => {
+      const supplementalCashFlows =
+        args.socialSecurityAnnualDollars > 0
+          ? [
+              {
+                startYearOffset: args.socialSecurityStartYearOffset,
+                annualRealAmountCents: dollarsToCents(args.socialSecurityAnnualDollars),
+              },
+            ]
+          : [];
+
+      const common = {
+        initialPortfolioRealCents: dollarsToCents(args.portfolioDollars),
+        annualSpendingRealCents: dollarsToCents(args.annualSpendingDollars),
+        horizonYears: args.horizonYears,
+        equityWeight: args.equityWeight,
+        bondTent: args.useBondTent
+          ? {
+              startEquityWeight: args.bondTentStartEquity,
+              endEquityWeight: args.equityWeight,
+              rampYears: args.bondTentRampYears,
+            }
+          : undefined,
+        supplementalCashFlows,
+      };
+
+      const hist = runHistoricalStressTest(common);
+      const mc = runBlockBootstrapMonteCarlo({
+        ...common,
+        iterations: args.iterations,
+        seed: args.seed,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                initialWithdrawalRatePercent: +(hist.initialWithdrawalRate * 100).toFixed(2),
+                historicalAllCohortsSuccessPercent: +(hist.historicalSuccessRate * 100).toFixed(1),
+                historicalUnwrappedSuccessPercent: +(hist.unwrappedSuccessRate * 100).toFixed(1),
+                fullUnwrappedCohortsTested: hist.fullUnwrappedCohortsTested,
+                monteCarloSuccessPercent: +(mc.successRate * 100).toFixed(1),
+                monteCarloIterations: mc.iterations,
+                monteCarloEndingReal: {
+                  p10: formatCents(mc.p10EndingRealCents),
+                  p50: formatCents(mc.p50EndingRealCents),
+                  p90: formatCents(mc.p90EndingRealCents),
+                },
+                worstCohort: {
+                  startYear: hist.worstCohort.startYear,
+                  label: hist.worstCohort.label,
+                  succeeded: hist.worstCohort.succeeded,
+                  failureYearOffset: hist.worstCohort.failureYearOffset,
+                  endingReal: formatCents(hist.worstCohort.endingPortfolioRealCents),
+                },
+                keyNamedCohorts: hist.keyNamedCohorts.map((c) => ({
+                  startYear: c.startYear,
+                  label: c.label,
+                  succeeded: c.succeeded,
+                  failureYearOffset: c.failureYearOffset,
+                  endingReal: formatCents(c.endingPortfolioRealCents),
+                  minReal: formatCents(c.minPortfolioRealCents),
+                  wrappedBeyond2025: c.wrappedBeyond2025,
+                })),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    "compute_guardrail_bands",
+    "Computes post-retirement Risk-Based Guardrails (monthly retirement paycheck, Upper Prosperity raise portfolio trigger, Lower Preservation cut portfolio trigger, downside buffer %) plus ERN CAPE-Adjusted SWR and Bogleheads VPW benchmarks.",
+    {
+      portfolioDollars: z.number().positive(),
+      annualSpendingDollars: z.number().positive(),
+      horizonYears: z.number().int().min(10).max(65).default(50),
+      equityWeight: z.number().min(0.2).max(1.0).default(0.8),
+      currentCapeRatio: z.number().min(10).max(60).default(35),
+      socialSecurityAnnualDollars: z.number().nonnegative().default(0),
+      socialSecurityStartYearOffset: z.number().int().min(0).max(40).default(25),
+    },
+    async (args) => {
+      const g = computeRiskBasedGuardrails({
+        initialPortfolioRealCents: dollarsToCents(args.portfolioDollars),
+        annualSpendingRealCents: dollarsToCents(args.annualSpendingDollars),
+        horizonYears: args.horizonYears,
+        equityWeight: args.equityWeight,
+        currentCapeRatio: args.currentCapeRatio,
+        supplementalCashFlows:
+          args.socialSecurityAnnualDollars > 0
+            ? [
+                {
+                  startYearOffset: args.socialSecurityStartYearOffset,
+                  annualRealAmountCents: dollarsToCents(args.socialSecurityAnnualDollars),
+                },
+              ]
+            : [],
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                status: g.status,
+                currentSuccessPercent: +(g.currentSuccessRate * 100).toFixed(1),
+                currentWithdrawalRatePercent: +(g.currentWithdrawalRate * 100).toFixed(2),
+                currentMonthlyPaycheckReal: formatCents(g.currentMonthlyPaycheckRealCents),
+                upperProsperityTrigger: {
+                  portfolioBalance: formatCents(g.upperGuardrailPortfolioRealCents),
+                  upsideNeededPercent: +(g.upsideToRaisePct * 100).toFixed(1),
+                  newMonthlyPaycheck: formatCents(g.upperRaiseMonthlyPaycheckRealCents),
+                },
+                lowerPreservationTrigger: {
+                  portfolioBalance: formatCents(g.lowerGuardrailPortfolioRealCents),
+                  downsideBufferPercent: +(g.downsideBufferPct * 100).toFixed(1),
+                  newMonthlyPaycheck: formatCents(g.lowerCutMonthlyPaycheckRealCents),
+                },
+                benchmarks: {
+                  ernCapeAdjustedSwrPercent: +(g.capeAdjustedSwr * 100).toFixed(2),
+                  ernCapeAnnualSpending: formatCents(g.capeAdjustedAnnualSpendingRealCents),
+                  bogleheadsVpwPercent: +(g.vpwRate * 100).toFixed(2),
+                  bogleheadsVpwAnnualSpending: formatCents(g.vpwAnnualSpendingRealCents),
+                },
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    "optimize_roth_conversion_ladder",
+    "Models an early-40s Roth 5-Year Conversion Ladder (IRC § 408A Jan 1 clock + 5-year bridge runway cash required) alongside an IRS Notice 2022-6 § 72(t) SEPP comparison (RMD & Fixed Amortization).",
+    {
+      startYear: z.number().int().default(2030),
+      startingAge: z.number().int().min(30).max(58).default(43),
+      traditionalBalanceDollars: z.number().positive(),
+      existingRothContributionsDollars: z.number().nonnegative().default(120_000),
+      existingRothTotalDollars: z.number().nonnegative().default(250_000),
+      annualConversionTargetDollars: z.number().positive().default(65_000),
+      annualSpendingNeedDollars: z.number().positive().default(95_000),
+      expectedRealReturn: z.number().min(0).max(0.12).default(0.045),
+      federalMidTermAfr: z.number().min(0.01).max(0.1).default(0.042),
+    },
+    async (args) => {
+      const ladder = simulateRothConversionLadder({
+        startYear: args.startYear,
+        startingAge: args.startingAge,
+        traditionalBalanceCents: dollarsToCents(args.traditionalBalanceDollars),
+        existingRothContributionsCents: dollarsToCents(args.existingRothContributionsDollars),
+        existingRothTotalCents: dollarsToCents(args.existingRothTotalDollars),
+        annualConversionTargetCents: dollarsToCents(args.annualConversionTargetDollars),
+        annualSpendingNeedRealCents: dollarsToCents(args.annualSpendingNeedDollars),
+        expectedRealReturn: args.expectedRealReturn,
+      });
+
+      const sepp = calculateSepp72t({
+        iraBalanceCents: dollarsToCents(args.traditionalBalanceDollars),
+        ownerAge: args.startingAge,
+        federalMidTermRate: args.federalMidTermAfr,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                rothLadder: {
+                  startYear: ladder.startYear,
+                  firstUnlockedYear: ladder.firstUnlockedYear,
+                  fiveYearBridgeCashNeeded: formatCents(ladder.fiveYearBridgeCashNeededCents),
+                  totalConvertedBefore60: formatCents(ladder.totalConvertedCents),
+                  first10Years: ladder.schedule.slice(0, 10).map((r) => ({
+                    year: r.year,
+                    age: r.ownerAge,
+                    convert: formatCents(r.conversionAmountCents),
+                    unlocksJan1: r.seasonedPenaltyFreeYear,
+                    unlockedThisYear: formatCents(r.unlockedConversionThisYearCents),
+                    cumulativePenaltyFreeAccessible: formatCents(
+                      r.cumulativePenaltyFreeAccessibleCents,
+                    ),
+                  })),
+                },
+                sepp72tAlternative: {
+                  singleLifeExpectancyFactor: sepp.singleLifeExpectancyFactor,
+                  notice2022_6MaxRatePercent: +(sepp.maxPermittedInterestRate * 100).toFixed(2),
+                  minimumLockInYears: sepp.minimumLockInYears,
+                  rmdMethodAnnual: formatCents(sepp.rmdMethodAnnualCents),
+                  fixedAmortizationAnnual: formatCents(sepp.fixedAmortizationAnnualCents),
+                  fixedAmortizationMonthly: formatCents(sepp.fixedAmortizationMonthlyCents),
+                },
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    "optimize_social_security_claiming",
+    "Computes exact SSA 35-year AIME & 2026/2027 bend-point PIA accounting for early-40s zero-earning years, applies optional 2026 Trustees 78% OASI solvency haircut, and evaluates the full 9x9 couple claiming matrix (62–70) for lifetime NPV & survivor floor.",
+    {
+      primaryBirthYear: z.number().int().default(1986),
+      primaryWorkingYears: z.number().int().min(10).max(40).default(19),
+      primaryAvgFicaSalaryDollars: z.number().positive().default(165_000),
+      primaryLifeExpectancyAge: z.number().int().min(70).max(105).default(92),
+      spouseBirthYear: z.number().int().default(1987),
+      spouseWorkingYears: z.number().int().min(10).max(40).default(18),
+      spouseAvgFicaSalaryDollars: z.number().positive().default(140_000),
+      spouseLifeExpectancyAge: z.number().int().min(70).max(105).default(94),
+      solvencyMultiplier: z.number().min(0.5).max(1.0).default(1.0),
+      bendPointYear: z.union([z.literal(2026), z.literal(2027)]).default(2026),
+    },
+    async (args) => {
+      const pPia = estimateEarlyFireSocialSecurityPia({
+        workingYears: args.primaryWorkingYears,
+        averageRealAnnualFicaEarningsCents: dollarsToCents(args.primaryAvgFicaSalaryDollars),
+        bendPointYear: args.bendPointYear,
+        solvencyMultiplier: 1.0,
+      });
+      const sPia = estimateEarlyFireSocialSecurityPia({
+        workingYears: args.spouseWorkingYears,
+        averageRealAnnualFicaEarningsCents: dollarsToCents(args.spouseAvgFicaSalaryDollars),
+        bendPointYear: args.bendPointYear,
+        solvencyMultiplier: 1.0,
+      });
+
+      const opt = optimizeCoupleSocialSecurity({
+        primaryBirthYear: args.primaryBirthYear,
+        primaryLifeExpectancyAge: args.primaryLifeExpectancyAge,
+        primaryMonthlyPiaCents: pPia.monthlyPiaFullCents,
+        spouseBirthYear: args.spouseBirthYear,
+        spouseLifeExpectancyAge: args.spouseLifeExpectancyAge,
+        spouseMonthlyPiaCents: sPia.monthlyPiaFullCents,
+        solvencyMultiplier: args.solvencyMultiplier,
+      });
+
+      const fmtCell = (c: typeof opt.optimalByNpv) => ({
+        claimAges: `${c.primaryClaimAge} / ${c.spouseClaimAge}`,
+        primaryMonthly: formatCents(c.primaryMonthlyBenefitCents),
+        spouseMonthly: formatCents(c.spouseMonthlyBenefitCents),
+        survivorMonthlyFloor: formatCents(c.survivorMonthlyBenefitCents),
+        lifetimeRealNpv: formatCents(c.lifetimeRealNpvCents),
+        lifetimeRealUndiscounted: formatCents(c.lifetimeRealUndiscountedCents),
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                solvencyMultiplierPercent: +(args.solvencyMultiplier * 100).toFixed(0),
+                primaryAimeAnalysis: {
+                  coveredYears: pPia.coveredYearsCount,
+                  zeroYearsIn35YrWindow: pPia.zeroYearsIn35YrAverage,
+                  aimeMonthly: formatCents(pPia.aimeCents),
+                  monthlyPiaFull: formatCents(pPia.monthlyPiaFullCents),
+                  pctOfMax35YrPia: `${(pPia.pctOfMax35YrPia * 100).toFixed(1)}%`,
+                },
+                spouseAimeAnalysis: {
+                  coveredYears: sPia.coveredYearsCount,
+                  zeroYearsIn35YrWindow: sPia.zeroYearsIn35YrAverage,
+                  aimeMonthly: formatCents(sPia.aimeCents),
+                  monthlyPiaFull: formatCents(sPia.monthlyPiaFullCents),
+                  pctOfMax35YrPia: `${(sPia.pctOfMax35YrPia * 100).toFixed(1)}%`,
+                },
+                strategies: {
+                  optimalByNpv: fmtCell(opt.optimalByNpv),
+                  optimalBySurvivorFloor: fmtCell(opt.optimalBySurvivorFloor),
+                  split62And70: fmtCell(opt.split62And70),
+                  bothAt62: fmtCell(opt.bothAt62),
+                  bothAt67: fmtCell(opt.bothAt67),
+                  bothAt70: fmtCell(opt.bothAt70),
+                },
               },
               null,
               2,

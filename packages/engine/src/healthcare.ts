@@ -98,24 +98,28 @@ function getAcaContributionFraction(
   regime: HealthcarePlan["acaSubsidyRegime"],
   taxYear = 2026,
 ): number | null {
+  const round4 = (v: number) => Math.round(v * 10000) / 10000;
+
   if (regime === "enhanced_arp_ira") {
     if (fplRatio <= 1.5) return 0.0;
-    if (fplRatio <= 2.0) return ((fplRatio - 1.5) / 0.5) * 0.02;
-    if (fplRatio <= 2.5) return 0.02 + ((fplRatio - 2.0) / 0.5) * 0.02;
-    if (fplRatio <= 3.0) return 0.04 + ((fplRatio - 2.5) / 0.5) * 0.02;
-    if (fplRatio <= 4.0) return 0.06 + (fplRatio - 3.0) * 0.025;
+    if (fplRatio <= 2.0) return round4(((fplRatio - 1.5) / 0.5) * 0.02);
+    if (fplRatio <= 2.5) return round4(0.02 + ((fplRatio - 2.0) / 0.5) * 0.02);
+    if (fplRatio <= 3.0) return round4(0.04 + ((fplRatio - 2.5) / 0.5) * 0.02);
+    if (fplRatio <= 4.0) return round4(0.06 + (fplRatio - 3.0) * 0.025);
     return 0.085;
   }
 
   // Current 2026/2027 law: hard 400% FPL cliff!
+  // IRS Form 8962 Line 5 truncates percentages below 400% to whole percent; strictly > 400.00% hits the cliff.
   if (fplRatio > 4.0) return null;
+  const form8962Ratio = fplRatio < 4.0 ? Math.floor(fplRatio * 100) / 100 : 4.0;
   const table = getFederalTaxTable(taxYear);
   for (const band of table.acaStatutoryBands) {
-    if (fplRatio <= band.maxFplRatio) {
+    if (form8962Ratio <= band.maxFplRatio) {
       const span = band.maxFplRatio - band.minFplRatio;
       if (span <= 0 || band.startPct === band.endPct) return band.startPct;
-      const t = Math.max(0, Math.min(1, (fplRatio - band.minFplRatio) / span));
-      return band.startPct + t * (band.endPct - band.startPct);
+      const t = Math.max(0, Math.min(1, (form8962Ratio - band.minFplRatio) / span));
+      return round4(band.startPct + t * (band.endPct - band.startPct));
     }
   }
   return 0.0996;
@@ -176,6 +180,8 @@ export interface HealthcareEstimateInput {
   /** Optional 2-year prior MAGI for Medicare IRMAA lookback (defaults to current magiCents if omitted). */
   irmaaLookbackMagiCents?: Cents;
   generalInflationFactor: number;
+  /** Optional inflation factor relative to the statutory 2026/2027 FPL, HSA & IRMAA table year (prevents 2027 double-inflation). */
+  tableInflationFactor?: number;
   healthcareInflationFactor: number;
   plan: HealthcarePlan;
 }
@@ -186,7 +192,7 @@ export interface HealthcareEstimateInput {
  * 2. Early-40s -> age-64 ACA bridge:
  *    - State-specific age curve (MA 2:1 vs federal 3:1 vs NY 1:1) & HI +15% FPL region
  *    - Notice 2026-5 Bronze+HSA above-the-line MAGI deduction ($8,750 family / $4,400 single in 2026)
- *    - Exact Rev. Proc. 2025-25 / 2026-26 PTC bands & hard 400% FPL cliff
+ *    - Exact Rev. Proc. 2025-25 / 2026-26 PTC bands & hard 400% FPL cliff (Form 8962 4-decimal rounding)
  *    - CSR Actuarial Value tiers (94/87/73/70) + MA ConnectorCare (<=500% FPL) & Covered CA (<=150% FPL)
  * 3. Age 65+ individual spouse Medicare transition + CMS 2026/2027 2-yr lookback IRMAA tiers.
  */
@@ -195,10 +201,11 @@ export function estimateAnnualHealthcare(input: HealthcareEstimateInput): AcaEst
   const stateProfile = getStateTaxProfile(input.stateCode);
   const aliveCount = (input.primaryAlive ? 1 : 0) + (input.spouseAlive ? 1 : 0);
   const householdSize: 1 | 2 = aliveCount >= 2 ? 2 : 1;
+  const tableInflation = Math.max(0.5, input.tableInflationFactor ?? input.generalInflationFactor);
 
   const fplCents = getFplCents(
     householdSize,
-    input.generalInflationFactor,
+    tableInflation,
     stateProfile.fplRegion,
     input.year,
   );
@@ -229,7 +236,7 @@ export function estimateAnnualHealthcare(input: HealthcareEstimateInput): AcaEst
       (input.primaryAlive && input.primaryAge >= 55 && input.primaryAge < 65 ? 1 : 0) +
       (input.spouseAlive && input.spouseAge >= 55 && input.spouseAge < 65 ? 1 : 0);
     const totalHsaCap =
-      Math.round(baseHsaLimit * input.generalInflationFactor) + catchUpCount * table.hsaCatchUp55Cents;
+      Math.round(baseHsaLimit * tableInflation) + catchUpCount * table.hsaCatchUp55Cents;
     bronzeHsaDeductionCents = Math.min(grossIncomeBeforeHsaCents, totalHsaCap);
   }
 
@@ -382,7 +389,7 @@ export function estimateAnnualHealthcare(input: HealthcareEstimateInput): AcaEst
     const irmaaPerPerson = estimateIrmaaPerPersonCents(
       input.irmaaLookbackMagiCents ?? effectiveMagiCents,
       input.filingStatus,
-      input.generalInflationFactor,
+      tableInflation,
       input.year,
     );
     irmaaSurchargeOnlyCents = medicareEnrolleeCount * irmaaPerPerson;

@@ -432,7 +432,10 @@ export interface TaxEstimateInput {
   aboveTheLineHsaDeductionCents?: Cents;
   /** Estimated annual dividends/interest/realized gains inside HSA (taxed by non-conforming states CA & NJ!). */
   hsaInternalTaxableYieldCents?: Cents;
+  /** Inflation factor relative to the selected federal tax table base year (1.0 for exact 2026 or 2027 tables). */
   inflationFactor: number;
+  /** Optional inflation factor relative to 2026 for 2026-anchored state tax schedules (defaults to inflationFactor). */
+  stateInflationFactor?: number;
 }
 
 export interface TaxEstimateOutput {
@@ -463,8 +466,9 @@ export interface TaxEstimateOutput {
 export function estimateAnnualTaxes(input: TaxEstimateInput): TaxEstimateOutput {
   const taxYear = input.taxYear ?? 2026;
   const table = getFederalTaxTable(taxYear);
-  // Relative inflation factor from the selected table's base year
+  // Relative inflation factor from the selected federal table's base year (2026 or 2027)
   const inflation = Math.max(0.5, input.inflationFactor);
+  const stateInflation = Math.max(0.5, input.stateInflationFactor ?? input.inflationFactor);
 
   const rawOrdinary = Math.max(0, Math.round(input.ordinaryIncomeCents));
   const hsaDed = Math.min(rawOrdinary, Math.max(0, Math.round(input.aboveTheLineHsaDeductionCents ?? 0)));
@@ -548,33 +552,33 @@ export function estimateAnnualTaxes(input: TaxEstimateInput): TaxEstimateOutput 
     : 0;
 
   if (stateProfile.stateCode === "CA") {
-    const caStdDed = Math.round((input.filingStatus === "mfj" ? 1_180_000 : 590_000) * inflation);
+    const caStdDed = Math.round((input.filingStatus === "mfj" ? 1_180_000 : 590_000) * stateInflation);
     const caTaxableBase = Math.max(0, ordinary + ltcg - caStdDed);
     const caTaxableWithHsa = Math.max(0, ordinary + ltcg + hsaNonConformityAddBack - caStdDed);
     const caBrackets =
       input.filingStatus === "mfj" ? CA_BRACKETS_MFJ_2026 : CA_BRACKETS_SINGLE_2026;
-    const baseTax = computeProgressiveTax(caTaxableBase, caBrackets, inflation);
-    const withHsaTax = computeProgressiveTax(caTaxableWithHsa, caBrackets, inflation);
+    const baseTax = computeProgressiveTax(caTaxableBase, caBrackets, stateInflation);
+    const withHsaTax = computeProgressiveTax(caTaxableWithHsa, caBrackets, stateInflation);
     // Unindexed 1% Mental Health Services Act surtax > $1M
     const mhsa = Math.round(Math.max(0, caTaxableWithHsa - 100_000_000) * 0.01);
     hsaNonConformityStateTaxCents = Math.max(0, withHsaTax - baseTax);
     stateTaxCents = withHsaTax + mhsa;
   } else if (stateProfile.stateCode === "HI") {
-    const hiStdDed = Math.round((input.filingStatus === "mfj" ? 880_000 : 440_000) * inflation);
+    const hiStdDed = Math.round((input.filingStatus === "mfj" ? 880_000 : 440_000) * stateInflation);
     const hiBrackets =
       input.filingStatus === "mfj" ? HI_BRACKETS_MFJ_2026 : HI_BRACKETS_SINGLE_2026;
     const hiTaxableOrd = Math.max(0, ordinary - hiStdDed);
     const hiUnusedDed = Math.max(0, hiStdDed - ordinary);
     const hiTaxableLtcg = Math.max(0, ltcg - hiUnusedDed);
     // Hawaii preferential LTCG max rate = 7.25%
-    const ordTax = computeProgressiveTax(hiTaxableOrd, hiBrackets, inflation);
+    const ordTax = computeProgressiveTax(hiTaxableOrd, hiBrackets, stateInflation);
     const ltcgTax = Math.round(hiTaxableLtcg * stateProfile.ltcgRate);
     stateTaxCents = ordTax + ltcgTax;
   } else if (stateProfile.stateCode === "MA") {
-    const maExemption = Math.round((input.filingStatus === "mfj" ? 880_000 : 440_000) * inflation);
+    const maExemption = Math.round((input.filingStatus === "mfj" ? 880_000 : 440_000) * stateInflation);
     const maTaxable = Math.max(0, ordinary + ltcg - maExemption);
     const baseTax = Math.round(maTaxable * stateProfile.ordinaryTopMarginalRate);
-    const surtaxThreshold = Math.round((stateProfile.surtaxThresholdCents ?? 110_775_000) * inflation);
+    const surtaxThreshold = Math.round((stateProfile.surtaxThresholdCents ?? 110_775_000) * stateInflation);
     const surtax = Math.round(Math.max(0, maTaxable - surtaxThreshold) * stateProfile.surtaxRate);
     stateTaxCents = baseTax + surtax;
   } else {
@@ -587,7 +591,7 @@ export function estimateAnnualTaxes(input: TaxEstimateInput): TaxEstimateOutput 
     const stateOrdinaryTax = Math.round(
       stateTaxableOrdinary * stateProfile.ordinaryTopMarginalRate,
     );
-    const stateLtcgExemption = Math.round(stateProfile.ltcgExemptionCents * inflation);
+    const stateLtcgExemption = Math.round(stateProfile.ltcgExemptionCents * stateInflation);
     const stateTaxableLtcg = Math.max(0, ltcg - stateLtcgExemption);
     let stateLtcgTax = Math.round(stateTaxableLtcg * stateProfile.ltcgRate);
 

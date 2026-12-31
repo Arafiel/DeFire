@@ -75,3 +75,33 @@ Every agent session must append a concise entry here before wrapping up (see [`A
 - **Recommended Next Steps for Next Agent (Claude Pro or Gemini Pro):**
   1. Add per-spouse **Roth 5-Year Conversion Ladder FIFO Queue**, **SSA 35-Year AIME/Bend-Point + 78% Stress Calculator**, and **Rolling Historical (1929/1966/2000/2022) + Seeded Monte Carlo + Risk-Based Guardrails** to `@defire/engine` + fan chart & Form-1040 audit drawer in `apps/web`.
   2. Add quick Scenario/Account override inputs & Monarch CSV/MCP Staging Importer (with `costBasisCents` protection) so the user can plug in their real Monarch numbers.
+
+---
+
+## Session 004 — 2026-12-31 — Gemini Pro (1928–2025 Historical Stress-Test, Guardrails, Roth/SS Engines & External-Benchmark Math Audit)
+
+- **Goal:** Build the full early-40s stress-test, Risk-Based Guardrails, Roth 5-Year Conversion Ladder / 72(t) SEPP, and SSA 35-Year AIME / 78% Solvency engines, expose them via MCP & the interactive web workbench, and rigorously audit every mathematical formula in DeFire against published external standards, IRS/SSA/CMS worksheets, and finance/accounting benchmarks.
+- **Decisions Recorded:**
+  - `ADR-0009`: Embedded 1928–2025 NYU Stern Damodaran + BLS CPI-U Historical Simulation, Seeded 3-Year Block-Bootstrap Monte Carlo, Risk-Based Guardrails, Statutory Roth/SS Modules, 12-Tool MCP Surface, & External-Benchmark Math Audit Policy.
+- **Audit Findings Caught & Fixed:**
+  1. Fixed **2027+ federal table double-inflation** in `projection.ts` / `taxes.ts` / `healthcare.ts` by anchoring federal tax/FPL/HSA/IRMAA table scaling to the active statutory table year (`2026` or `2027`) while keeping 2026-anchored state brackets scaled cleanly via `stateInflationFactor`.
+  2. Implemented exact **IRS Form 8962 Line 5 whole-percent truncation (`<400%`) & 4-decimal Table 2 applicable-figure rounding** in `healthcare.ts`.
+  3. Replaced the linear `6%/yr` early Social Security claiming approximation in `projection.ts` with the exact statutory **SSA FRA 67 monthly formula** (`-5/9%` first 36 mo, `-5/12%` beyond 36 mo, `+2/3%` DRCs to age 70) from `social-security.ts`.
+- **Key Deliverables:**
+  - `@defire/engine`:
+    - `historical-data.ts`: Embedded verified 98-year (1928–2025) NYU Stern Damodaran S&P 500 + 10-Yr Treasury + Minneapolis Fed/BLS CPI-U dataset + exact Fisher real return conversion.
+    - `simulation.ts`: `runHistoricalStressTest` (1929/1966/2000/2022 + Bond Tent glidepath), `runBlockBootstrapMonteCarlo` (Mulberry32 seeded PRNG, 3-yr blocks, P10/P25/P50/P75/P90 fan chart), `computeRiskBasedGuardrails`, `computeCapeAdjustedSwr` (ERN), `computeVpwRate` (Bogleheads).
+    - `roth-ladder.ts`: Per-spouse Form 8606 / Treas. Reg. § 1.408A-6 Q&A-8 FIFO withdrawal ordering, `simulateRothConversionLadder`, and Notice 2022-6 `calculateSepp72t` (Pub. 590-B Table I Single Life Expectancy).
+    - `social-security.ts`: Exact 35-yr AIME & 2026/2027 bend-point PIA (`calculateSocialSecurityPia`, `estimateEarlyFireSocialSecurityPia`), FRA 67 monthly adjustment, 78% Trustees solvency stress test, and `optimizeCoupleSocialSecurity` (`9 × 9` claiming matrix).
+    - `test/audit-verification.test.ts`: 19 external-benchmark math audit assertions cross-checking Bankrate/Excel amortization, Fisher real returns, IRS Rev. Proc. 2025-32/2026-35, Pub. 915, Form 8962, Form 8606, Notice 2022-6, SSA PIA/claiming, CMS IRMAA, Trinity Study/ERN, and Bogleheads VPW.
+  - `docs/MATH_AUDIT_VERIFICATION.md`: Full side-by-side external-benchmark verification report.
+  - `@defire/mcp-server` (`v0.3.0`): Expanded from 8 → **12 deterministic MCP tools** (added `run_historical_stress_test`, `compute_guardrail_bands`, `optimize_roth_conversion_ladder`, `optimize_social_security_claiming`).
+  - `apps/web`: Added `/api/stress-test`, `/api/roth-ss`, `StressTestAndGuardrailsPanel.tsx`, and `RothAndSocialSecurityPanel.tsx` wired into `RetirementWorkbench.tsx` and SSR `page.tsx`.
+- **Verification:**
+  - `pnpm build` — PASSED (all 5 packages + Next.js 15 production build)
+  - `pnpm typecheck` — PASSED (all 6 workspace projects)
+  - `pnpm test` — PASSED (`35/35` Vitest tests: 33 in `@defire/engine` including 19 external-benchmark audit checks, 2 in `@defire/ingestion`)
+  - MCP stdio smoke test — PASSED (`12/12` tools registered and verified)
+- **Recommended Next Steps for Next Agent (Claude Pro or Gemini Pro):**
+  1. Build the Household/Account/Scenario quick override editor + Monarch Money CSV/MCP Staging Diff Importer (with field-level `costBasisCents` protection) so the user can feed real balances directly into the audited engine.
+  2. Add a Year-by-Year Form-1040 Audit Drawer on the Multi-Scenario Scorecard and Post-Retirement "This Year" Operations Cockpit (YTD MAGI Thermometer, Hawaii Snowbird Day Logger, Surviving-Spouse Runbook).

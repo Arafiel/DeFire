@@ -22,6 +22,7 @@ Do **not** propose switching or rewriting any of the following—they were expli
 | **Priority States (`REQ-14`)** | Currently live in **`MA`**, possible pre-retirement move to **`CA`**, potential snowbirding in **`HI`**. Prioritize exact `MA` (5%+4% >`$1.108M`, 8.5% STCG, `$2M` estate tax, 2:1 ACA age curve, ConnectorCare), `CA` (13.3%, ordinary LTCG, HSA non-conformity, Covered CA, 100% double step-up), and `HI` (`>200`-day residency vs. `<180`-day `11%` TAT+GET, 7.25% HARPTA/LTCG, Kaiser/BlueCard portability, +15% HI FPL if domiciled). | [SNOWBIRD_MULTISTATE_FIRE.md §5](research/SNOWBIRD_MULTISTATE_FIRE.md), [ASSUMPTIONS.md](ASSUMPTIONS.md) |
 
 | **UI Stack & Build Order (`ADR-0008`)** | Tailwind CSS v4 + Lucide + Recharts in `apps/web`. User already uses Monarch Money for current balances, so **retirement readiness & post-retirement planning brain** takes priority over redundant balance dashboards. | [ADR-0008](decisions/0008-ui-stack-and-retirement-brain-first.md) |
+| **Historical Simulation, Guardrails & Math Audit (`ADR-0009`)** | Embedded 1928–2025 NYU Stern Damodaran + BLS CPI-U returns; Mulberry32 seeded 3-yr block-bootstrap Monte Carlo; Risk-Based Guardrails; Form 8606 Roth FIFO & Notice 2022-6 72(t) SEPP; exact SSA 35-yr AIME/FRA 67 & 78% stress; mandatory external-benchmark audit suite. | [ADR-0009](decisions/0009-historical-simulation-monte-carlo-and-math-audit-policy.md), [MATH_AUDIT_VERIFICATION.md](MATH_AUDIT_VERIFICATION.md) |
 
 ---
 
@@ -43,25 +44,26 @@ See [`docs/ASSUMPTIONS.md`](ASSUMPTIONS.md) and [`docs/research/README.md`](rese
 
 ## 3. What Is Built & Verified Right Now
 
-- **Phase 0 + Deep Research + Option B Core Brain:** Complete & pushed to `origin/main` (`Arafiel/DeFire`).
+- **Phase 0 + Deep Research + Option B Core Brain + Full Stress-Test / Math Audit:** Complete & verified on `main` (`Arafiel/DeFire`).
   - `@defire/domain`: Verified `2026` & `2027` federal/ACA/HSA/IRMAA parameter tables (`tax-params.ts`), MA/CA/HI state profiles + `SeasonalStay` snowbird schema (`geography.ts`), 2026 Bronze+HSA & EMR sweep contracts (`healthcare.ts`).
-  - `@defire/engine` (**14 Vitest tests passing**):
-    - 2026/2027 OBBBA federal brackets, 0%/15%/20% LTCG stacking, unindexed 3.8% NIIT, closed-form IRS Pub. 915 Social Security tax torpedo, and exact Tier-1 `MA` (5%+4% >`$1.108M`), `CA` (progressive + 1% MHSA + HSA non-conformity drag), `HI` (progressive + 7.25% LTCG cap), & `WA` (2026 CGT + 2028 9.9% surtax).
-    - 2026 ACA engine: 1-yr HHS FPL lag, Rev. Proc. 2025-25/2026-26 curves, Notice 2026-5 Bronze+HSA (`$8,750`) MAGI deduction, MA 2:1 age curve & ConnectorCare `400%–500%` pilot, Covered CA `≤150%` wrap, HI +15% FPL, CMS 2026/2027 2-yr lookback IRMAA, and `sweepAcaMagiCurve` EMR calculator.
-    - `evaluateResidencyAndSnowbirdRisk`: HI `<180d` (~18.5% TAT+GET) vs. `180–200d` sweet spot vs. `>200d` residency alert, MA `$2M` estate tax vs. CA `$0` + 100% double step-up, CA HSA drag, Kaiser CA↔HI vs. BCBS MA BlueCard portability, and Medicare Advantage 6-mo trap.
+  - `@defire/engine` (**33 Vitest tests passing**, including **19 external-benchmark math audit checks** in `test/audit-verification.test.ts` documented in [`docs/MATH_AUDIT_VERIFICATION.md`](MATH_AUDIT_VERIFICATION.md)):
+    - 2026/2027 OBBBA federal brackets (anchored cleanly with zero 2027 double-inflation), 0%/15%/20% LTCG stacking, unindexed 3.8% NIIT, closed-form IRS Pub. 915 Social Security tax torpedo, and exact Tier-1 `MA` (5%+4% >`$1.108M`), `CA` (progressive + 1% MHSA + HSA non-conformity drag), `HI` (progressive + 7.25% LTCG cap), & `WA` (2026 CGT + 2028 9.9% surtax).
+    - 2026 ACA engine: 1-yr HHS FPL lag, Rev. Proc. 2025-25/2026-26 curves with exact Form 8962 Line 5 truncation & 4-decimal Table 2 rounding, Notice 2026-5 Bronze+HSA (`$8,750`) MAGI deduction, MA 2:1 age curve & ConnectorCare `400%–500%` pilot, Covered CA `≤150%` wrap, HI +15% FPL, CMS 2026/2027 2-yr lookback IRMAA, and `sweepAcaMagiCurve` EMR calculator.
+    - `historical-data.ts` & `simulation.ts`: Embedded 98-year (1928–2025) NYU Stern Damodaran + BLS CPI-U dataset, Fisher real return, Rolling Historical Sequence-of-Returns (1929, 1966, 2000, 2022 + Bond Tent glidepath), Seeded Mulberry32 3-Yr Block-Bootstrap Monte Carlo (`P10`/`P25`/`P50`/`P75`/`P90`), Risk-Based Guardrails (Upper Prosperity & Lower Preservation portfolio triggers + monthly paycheck), ERN CAPE-Adjusted SWR, and Bogleheads VPW.
+    - `roth-ladder.ts` & `social-security.ts`: Exact IRS Form 8606 / Treas. Reg. § 1.408A-6 Q&A-8 FIFO Roth withdrawal ordering (Tier 1 → Tier 2a taxable before Tier 2b non-taxable → Jan 1 5-yr clock → Tier 3), Multi-Year Roth Conversion Ladder planner, IRS Notice 2022-6 § 72(t) SEPP (RMD & Fixed Amortization using Pub. 590-B Table I), exact SSA 35-year AIME & 2026/2027 bend-point PIA, exact FRA 67 monthly factors (`-5/9%`, `-5/12%`, `+2/3%`), 2026 Trustees 78% solvency stress test, and `9 × 9` couple claiming matrix optimizer.
+    - `residency.ts`: `evaluateResidencyAndSnowbirdRisk` for MA/CA/HI estate tax, `<180d` HI TAT vs. `>200d` residency, CA HSA drag, Kaiser/BlueCard portability, and Medicare Advantage 6-mo trap.
   - `@defire/db`: Local SQLite (`./data/defire.db`) seeded with MA → optional CA + HI snowbird demo scenarios.
   - `@defire/ingestion` (**2 Vitest tests passing**): Manual, CSV/Monarch export, Monarch MCP & Plaid connectors.
-  - `@defire/mcp-server`: **8 verified stdio MCP tools** (`get_financial_snapshot`, `list_scenarios`, `run_projection`, `compare_scenarios`, `analyze_mortgage_payoff`, `estimate_aca_healthcare`, `sweep_aca_magi_emr`, `evaluate_residency_risk`).
-  - `apps/web`: Next.js 15 + **Tailwind CSS v4 + Recharts + Lucide** Retirement Readiness Workbench featuring Dual-Lens (`At-a-Glance` / `Workbench`) toggle, MA/CA/HI Multi-Scenario Scorecard, interactive **2026 ACA MAGI Cliff & Stealth EMR Explorer** (`/api/aca-explorer`), interactive **MA → CA + HI Snowbird Sandbox** (`/api/residency-check`), and Mortgage Payoff Comparator.
+  - `@defire/mcp-server` (`v0.3.0`): **12 verified stdio MCP tools** (`get_financial_snapshot`, `list_scenarios`, `run_projection`, `compare_scenarios`, `analyze_mortgage_payoff`, `estimate_aca_healthcare`, `sweep_aca_magi_emr`, `evaluate_residency_risk`, `run_historical_stress_test`, `compute_guardrail_bands`, `optimize_roth_conversion_ladder`, `optimize_social_security_claiming`).
+  - `apps/web`: Next.js 15 + **Tailwind CSS v4 + Recharts + Lucide** Retirement Readiness Workbench featuring Dual-Lens (`At-a-Glance` / `Workbench`) toggle, MA/CA/HI Multi-Scenario Scorecard, interactive **Risk-Based Guardrails & 1928–2025 Stress-Test / Monte Carlo Fan Chart** (`/api/stress-test`), interactive **Roth 5-Year Ladder / 72(t) SEPP & Social Security 35-Yr AIME / 78% Solvency Optimizer** (`/api/roth-ss`), interactive **2026 ACA MAGI Cliff & Stealth EMR Explorer** (`/api/aca-explorer`), interactive **MA → CA + HI Snowbird Sandbox** (`/api/residency-check`), and Mortgage Payoff Comparator.
 
 ---
 
 ## 4. Next Concrete Tasks (Pick Up Here)
 
-1. **Deepen Retirement Readiness Brain (`@defire/engine` + `apps/web`)**
-   - Build per-spouse **Roth 5-Year Conversion Ladder FIFO Queue** + 72(t) SEPP calculator + full **SSA 35-Year AIME / Bend-Point / 78% Stress Calculator**.
-   - Add **Rolling Historical Cohorts (1926–present: 1929, 1966, 2000, 2022) + Seeded Block-Bootstrap Monte Carlo Fan Chart** and **Risk-Based Guardrails** (exact Upper Raise / Lower Cut portfolio triggers) + Year-by-Year Form-1040 Audit Drawer.
-2. **Real Household Inputs & Monarch Bridge (`apps/web` + `@defire/ingestion` + `@defire/db`)**
+1. **Real Household Inputs & Monarch Money Bridge (`apps/web` + `@defire/ingestion` + `@defire/db`)**
    - Build quick Household/Scenario/Account override editor + Monarch Money CSV/MCP Staging Diff Importer with field-level `costBasisCents` protection so the user can feed their real Monarch snapshot straight into the retirement readiness workbench.
+2. **Year-by-Year Form-1040 Audit Drawer & Scenario Creator (`apps/web`)**
+   - Add a click-to-inspect Year-by-Year Form-1040 Audit Drawer on the Multi-Scenario Scorecard (showing exact ordinary tax, 0%/15%/20% LTCG stack, NIIT, ACA MAGI/PTC, Roth conversion rung, and bucket draws for any projected year) plus an interactive "Save What-If Scenario" modal.
 3. **Post-Retirement "This Year" Operations Cockpit & Surviving-Spouse Binder (`apps/web`)**
    - Add YTD MAGI Thermometer, Quarterly Withdrawal/Roth Checklist, Live 365-Day Hawaii Snowbird Day Logger, HSA Receipt Vault, and Printable Surviving-Spouse Runbook.

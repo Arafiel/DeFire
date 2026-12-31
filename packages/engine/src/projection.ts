@@ -12,6 +12,7 @@ import type {
 import { estimateAnnualHealthcare, getFplCents } from "./healthcare.js";
 import { simulateMortgageYear } from "./mortgage.js";
 import { computeSeasonalStaysAnnualCost } from "./residency.js";
+import { getSocialSecurityClaimingFactor } from "./social-security.js";
 import { estimateAnnualTaxes, getStateTaxProfile } from "./taxes.js";
 
 export interface RunProjectionInput {
@@ -58,21 +59,13 @@ function resolveResidency(timeline: ResidencyPeriod[], year: number): ResidencyP
 }
 
 /**
- * Social Security claiming adjustment relative to Full Retirement Age (67):
- * - Claiming at 62: ~70% of FRA benefit
- * - Claiming at 70: 124% of FRA benefit
+ * Exact statutory SSA claiming adjustment relative to Full Retirement Age (67):
+ * -5/9% per month for first 36 months early, -5/12% beyond 36 months (62 = 70.0%, 65 = 86.67%, 66 = 93.33%),
+ * +2/3% per month (+8%/yr) delayed retirement credits up to age 70 (124.0%).
  */
 function adjustSocialSecurityForClaimAge(monthlyFraCents: Cents, claimAge: number): Cents {
   if (monthlyFraCents <= 0) return 0;
-  let factor = 1.0;
-  if (claimAge < 67) {
-    const yearsEarly = 67 - claimAge;
-    factor = Math.max(0.7, 1 - yearsEarly * 0.06);
-  } else if (claimAge > 67) {
-    const yearsDelayed = Math.min(3, claimAge - 67);
-    factor = 1 + yearsDelayed * 0.08;
-  }
-  return Math.round(monthlyFraCents * 12 * factor);
+  return Math.round(monthlyFraCents * 12 * getSocialSecurityClaimingFactor(claimAge, 67));
 }
 
 /**
@@ -374,17 +367,28 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
       ? Math.round((contribs.taxDeferred * 0.75 + contribs.hsa) * generalInflationFactor)
       : 0;
 
+    // Anchor federal tax/FPL/HSA/IRMAA table scaling to the active statutory table year (2026 or 2027)
+    // so year=2027 uses exact 2027 statutory law without double-inflating by 1 year!
+    const federalTableBaseYear = year >= 2027 ? 2027 : 2026;
+    const federalTableInflationFactor =
+      year <= federalTableBaseYear
+        ? Math.pow(1 + scenario.generalInflationRate, Math.min(0, year - federalTableBaseYear))
+        : Math.pow(1 + scenario.generalInflationRate, year - federalTableBaseYear);
+    const state2026InflationFactor = Math.pow(1 + scenario.generalInflationRate, year - 2026);
+
     let estimatedTaxes = 0;
     let estimatedHealthcare = Math.round(
       scenario.healthcare.acaAnnualOutOfPocketRealCents * healthcareInflationFactor,
     );
     let finalTaxOut = estimateAnnualTaxes({
+      taxYear: year,
       filingStatus,
       stateCode: residency.stateCode,
       ordinaryIncomeCents: Math.max(0, earnedIncomeCents - employeePreTaxDeduction),
       longTermCapitalGainsCents: 0,
       socialSecurityIncomeCents,
-      inflationFactor: generalInflationFactor,
+      inflationFactor: federalTableInflationFactor,
+      stateInflationFactor: state2026InflationFactor,
     });
     let finalHealthcareOut = estimateAnnualHealthcare({
       year,
@@ -398,6 +402,7 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
       acaRatingAreaFactorOverride: residency.acaRatingAreaFactor,
       magiCents: finalTaxOut.magiCents,
       generalInflationFactor,
+      tableInflationFactor: federalTableInflationFactor,
       healthcareInflationFactor,
       plan: scenario.healthcare,
     });
@@ -411,7 +416,12 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
     let plannedHsaDraw = 0;
 
     const householdSize: 1 | 2 = primaryAlive && spouseAlive ? 2 : 1;
-    const fplCents = getFplCents(householdSize, generalInflationFactor, stateProfile.fplRegion, year);
+    const fplCents = getFplCents(
+      householdSize,
+      federalTableInflationFactor,
+      stateProfile.fplRegion,
+      year,
+    );
     const acaSafeMagiCeiling = Math.round(fplCents * 3.85); // Leave buffer below 400% cliff (uncapped clawback 2026+)
     const irmaaLookbackMagiCents = irmaaMagiByYear.get(year - 2);
     const hsaInternalYieldCents = Math.round(buckets.hsa * 0.025);
@@ -525,7 +535,8 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
         longTermCapitalGainsCents: plannedTaxableGain,
         socialSecurityIncomeCents,
         hsaInternalTaxableYieldCents: hsaInternalYieldCents,
-        inflationFactor: generalInflationFactor,
+        inflationFactor: federalTableInflationFactor,
+        stateInflationFactor: state2026InflationFactor,
       });
 
       finalHealthcareOut = estimateAnnualHealthcare({
@@ -541,6 +552,7 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
         magiCents: preHsaTaxOut.magiCents,
         irmaaLookbackMagiCents,
         generalInflationFactor,
+        tableInflationFactor: federalTableInflationFactor,
         healthcareInflationFactor,
         plan: scenario.healthcare,
       });
@@ -556,7 +568,8 @@ export function runFireProjection(input: RunProjectionInput): ProjectionResult {
               socialSecurityIncomeCents,
               aboveTheLineHsaDeductionCents: finalHealthcareOut.bronzeHsaDeductionCents,
               hsaInternalTaxableYieldCents: hsaInternalYieldCents,
-              inflationFactor: generalInflationFactor,
+              inflationFactor: federalTableInflationFactor,
+              stateInflationFactor: state2026InflationFactor,
             })
           : preHsaTaxOut;
 

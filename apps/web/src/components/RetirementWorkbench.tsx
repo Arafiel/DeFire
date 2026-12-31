@@ -17,7 +17,15 @@ import type {
   ScenarioComparisonResult,
 } from "@defire/engine";
 import { AcaMagiExplorer } from "./AcaMagiExplorer";
+import {
+  RothAndSocialSecurityPanel,
+  type RothAndSsPayload,
+} from "./RothAndSocialSecurityPanel";
 import { SnowbirdCorridorPanel } from "./SnowbirdCorridorPanel";
+import {
+  StressTestAndGuardrailsPanel,
+  type StressTestPayload,
+} from "./StressTestAndGuardrailsPanel";
 
 function fmtDollars(cents: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -40,6 +48,8 @@ interface RetirementWorkbenchProps {
   mortgageAnalysis: MortgagePayoffComparisonRow[];
   initialAcaSweep: AcaMagiSweepResult;
   initialSnowbirdEval: ResidencyRiskEvaluation;
+  initialStressTest: StressTestPayload;
+  initialRothAndSs: RothAndSsPayload;
 }
 
 export function RetirementWorkbench(props: RetirementWorkbenchProps) {
@@ -97,7 +107,7 @@ export function RetirementWorkbench(props: RetirementWorkbenchProps) {
               Today&apos;s $ (Real)
             </span>
             <span className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-1.5 text-xs font-medium text-emerald-300">
-              MCP Ready (8 Tools)
+              MCP Ready (12 Tools)
             </span>
           </div>
         </div>
@@ -246,9 +256,11 @@ export function RetirementWorkbench(props: RetirementWorkbenchProps) {
           </div>
         </section>
 
-        {/* Interactive 2026 ACA Cliff & Stealth Tax Explorer (Workbench Mode) */}
+        {/* Interactive Retirement Readiness & Post-Retirement Workbench Panels */}
         {lens === "workbench" ? (
           <>
+            <StressTestAndGuardrailsPanel initialData={props.initialStressTest} />
+            <RothAndSocialSecurityPanel initialData={props.initialRothAndSs} />
             <AcaMagiExplorer initialData={props.initialAcaSweep} />
             <SnowbirdCorridorPanel initialData={props.initialSnowbirdEval} />
           </>
@@ -256,6 +268,19 @@ export function RetirementWorkbench(props: RetirementWorkbenchProps) {
           <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
             <h2 className="text-lg font-bold text-white">Partner Summary — Key Takeaways</h2>
             <ul className="mt-3 space-y-2 text-sm text-slate-300">
+              <li>
+                &bull; <strong>Risk-Based Paycheck Guardrails:</strong> Monthly spending stays safe
+                inside a concrete portfolio corridor ({" "}
+                <strong>
+                  {fmtDollars(props.initialStressTest.guardrails.lowerGuardrailPortfolioRealCents)}
+                </strong>{" "}
+                preservation floor to{" "}
+                <strong>
+                  {fmtDollars(props.initialStressTest.guardrails.upperGuardrailPortfolioRealCents)}
+                </strong>{" "}
+                prosperity raise trigger), tested across 98 years of US market shocks (1929, 1966,
+                2000, 2022).
+              </li>
               <li>
                 &bull; <strong>ACA Bridge:</strong> Staying below <strong>$84,600 MAGI</strong>{" "}
                 (or <strong>$93,350 gross</strong> using a 2026 Bronze+HSA plan) protects thousands
