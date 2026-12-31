@@ -21,6 +21,7 @@ This register explicitly separates **Confirmed User Facts/Requirements** from **
 | REQ-11 | Stack | End-to-end **TypeScript** (`Next.js`, `SQLite/Drizzle`, TypeScript MCP server). | User choice (2026-12-31) |
 | REQ-12 | Hosting | **Local-first & portable** (Docker + SQLite/Postgres): Mac Mini primarily, portable to Google Cloud Run long-term. | User choice (2026-12-31) |
 | REQ-13 | Data Ingestion | Support **Monarch Money MCP**, **Plaid (if free/dev tier)**, **exports from other tools (CSV/OFX)**, and **manual entry**. | User choice (2026-12-31) |
+| REQ-14 | Priority States | Currently live in **Massachusetts (`MA`)**; possible pre-retirement move to **California (`CA`)**; may snowbird to **Hawaii (`HI`)**. Prioritize exact tax, ACA, estate, and snowbird rules for `MA`, `CA`, and `HI`. | User input (2026-12-31) |
 
 ---
 

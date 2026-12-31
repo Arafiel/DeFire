@@ -90,3 +90,38 @@ States impose full resident income tax on worldwide income if you trigger **eith
 4. **Extend `real_estate` & Healthcare Configs:** Enforce ≤1 `isHomesteadClaimed` nationwide (must match domicile); flag `unoccupiedConsecutiveDays > 30/60` without `vacancyInsuranceRiderCents`; add ACA `networkType` / `outOfStateAccess` / `seasonalCashCareBufferCents` and Medicare `planType` (`original_medigap` vs. `advantage_local` 6-mo disenrollment warning).
 5. **Add `DomicileAuditChecklist` & Live Day-Count Log (`@defire/db`):** Track actual calendar days per spouse per state in Post-FIRE mode with **150-day / 183-day / 200-day** alerts.
 6. **New Deterministic Engine & MCP Tools:** `evaluate_residency_risk`, `compare_snowbird_archetypes`, `estimate_state_exit_savings`, and `check_multi_state_healthcare`.
+
+---
+
+## 5. Priority Corridor Profile: MA (Current) → Optional CA Move + HI Snowbirding
+
+Confirmed user priority states (`REQ-14`, verified December 31, 2026). Every future engine, schema, and scenario module MUST model these exact state-specific mechanics cleanly:
+
+### 5.1 Massachusetts (`MA` — Current Residence)
+- **Income Tax (2026):** `5.0%` flat base + **`4.0%` Millionaires' Surtax** above **`$1,107,750`** (`$1,083,150` in 2025; indexed annually per return, so MFJ shares one threshold) = `9.0%`; **`8.5%`** on short-term capital gains.
+- **HSA Conformity:** **Conforms** to federal HSA tax-free treatment (contributions & growth untaxed).
+- **State Estate Tax:** **`$2,000,000`** exemption (non-portable; 2023 credit reform eliminated the old cliff, taxing only excess above `$2M`, applies to MA residents and nonresidents owning MA real property).
+- **ACA Health Connector Advantages:**
+  - Uses a **custom 2:1 age rating curve** (far flatter than the federal 3:1 curve—substantially lower unsubsidized/age-60+ premiums than most states!).
+  - **ConnectorCare** state wrap-around subsidies extended as a pilot up to **500% FPL** through 2026 (confirm annual MA budget renewals).
+  - **Year-round Guaranteed-Issue Medigap** at age 65+ (one of only 4 states: MA, ME, CT, NY).
+- **Exit / Snowbird Trap:** **NO 30-day domiciliary exception** (`M.G.L. c. 62, § 1(f)`); statutory residency triggers at PPA + `≥184` partial days.
+
+### 5.2 California (`CA` — Potential Pre-Retirement Relocation)
+- **Income Tax (2026):** Progressive `1%–12.3%` + `1%` MHSA >`$1,000,000` (unindexed) = **`13.3%`**; **NO LTCG preference** (all capital gains taxed as ordinary income).
+- **CRITICAL MA → CA Move Trap — HSA Non-Conformity:** CA does **NOT** conform to federal HSAs! Contributions get `$0` CA deduction and annual interest, dividends, and realized capital gains inside the HSA are taxable annually on the CA return (requires separate CA basis tracking or holding low-turnover/Treasury-exempt investments inside the HSA).
+- **Covered California (2026):** State-funded **2026 California Premium Subsidy** preserves IRA-level subsidies up to **150% FPL**; CA enforces a **state individual mandate penalty** (greater of `$900`/uninsured adult or `2.5%` above filing threshold, Form FTB 3853).
+- **Estate & Community Property Upside (vs. MA):** **Zero CA state estate tax** (vs. MA's `$2M` tax!) AND **Community Property 100% Double Step-Up in Basis** (`IRC § 1014(b)(6)`) at first spouse's death!
+- **Property Tax:** Prop 13 caps annual assessed value growth at `2%/yr` once purchased.
+- **CA ↔ HI Healthcare Synergy:** **Kaiser Permanente** operates in **both CA and Hawaii** (check exact Covered CA individual EOC *Visiting Member* care rules/copays annually—can drastically improve non-emergency care portability in Hawaii compared to narrow mainland HMOs!).
+
+### 5.3 Hawaii (`HI` — Potential Snowbird Destination)
+- **Statutory Residency (`HRS § 235-1`):** Rebuttable presumption of Hawaii tax residency if present **`> 200 days`** in a taxable year. Owning Hawaii property alone does *not* create residency.
+- **THE 180-Day TAT vs. 200-Day Residency Squeeze (2026 Update — Act 96!):**
+  - Effective **January 1, 2026**, Hawaii raised state Transient Accommodations Tax (TAT) to **`11.00%`** (+ up to `3%` county TAT + `4.0%–4.5%` GET = **`~18.0%–18.5%`** combined lodging tax) on any stay **`< 180 consecutive days`**!
+  - Leases of **`≥ 180 consecutive days`** are **exempt from TAT** (`~14%` savings!), while staying **`≤ 200 days`** avoids the `HRS § 235-1` residency presumption—leaving either a narrow **180–199 day** lease window or explicitly budgeting `+18%` TAT+GET on shorter `<180-day` seasonal stays!
+- **If Buying/Selling HI Property as a Nonresident:**
+  - **HARPTA (`HRS § 235-68`):** Escrow withholds **`7.25%` of gross sale price** at closing for nonresident sellers unless Form `N-288B` (filed ≥10 working days pre-closing) or Form `N-289` applies.
+  - **HI Nonresident Estate Tax:** Hawaii levies a `10%–20%` estate tax (`$5.49M` resident exemption in 2026), pro-rated for nonresidents owning HI real estate!
+- **If Ever Domiciled in HI:** Progressive income tax (`Act 46` / `Act 24` rate schedule updates), preferential **`7.25%` max LTCG rate**, SS & qualifying employer-funded pensions exempt, AND **+15% higher Hawaii HHS FPL** (`2025 FPL = $24,320` for 2 people → **`$97,280` 400% ACA cliff in 2026** vs. `$84,600` in MA/CA—note this bonus applies *only* if HI is your actual domicile!).
+- **Healthcare Portability in HI:** Verify **BCBS MA BlueCard®** (accepted via **HMSA**, Hawaii's Blue Cross plan) if domiciled in MA, or **Kaiser Permanente Visiting Member** coverage if domiciled in CA—plus maintain an inter-island / mainland medical evacuation & cash urgent-care buffer.
